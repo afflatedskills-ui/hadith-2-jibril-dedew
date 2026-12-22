@@ -313,16 +313,6 @@
     if (activeWordIdx !== -1 && words[activeWordIdx]) {
       words[activeWordIdx].el.classList.remove("is-active");
     }
-
-    // Clear spoken classes when changing segments or jumping backwards
-    for (let i = 0; i < words.length; i++) {
-      const w = words[i];
-      const shouldBeSpoken = w.segIdx === segIdx && wordIdx !== -1 && i < wordIdx;
-      if (w.el.classList.contains("is-spoken") !== shouldBeSpoken) {
-        w.el.classList.toggle("is-spoken", shouldBeSpoken);
-      }
-    }
-
     activeWordIdx = wordIdx;
     if (wordIdx !== -1 && words[wordIdx]) {
       const w = words[wordIdx];
