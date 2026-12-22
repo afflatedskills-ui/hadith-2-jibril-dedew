@@ -35,8 +35,10 @@
         <button type="button" class="chip" id="toggle-notes" aria-pressed="false">Visual notes</button>
         <button type="button" class="chip" id="toggle-autoscroll" aria-pressed="true">Auto-scroll</button>
         <button type="button" class="chip" id="toggle-chunk-mode" aria-pressed="false" title="Stop after each chunk instead of playing continuously">Single chunk</button>
-        <button type="button" class="chip" id="toggle-loop" aria-pressed="false" title="Loop the current chunk">Loop chunk</button>
+        <button type="button" class="chip" id="toggle-loop" aria-pressed="false" title="Endlessly loop the current chunk (R)">Loop chunk</button>
+        <button type="button" class="chip" id="toggle-loop-range" aria-pressed="false" title="Pick a start and end word to endlessly repeat (A)">Loop words (A–B)</button>
         <button type="button" class="chip" id="toggle-theme" aria-label="Switch color theme">Theme: Auto</button>
+        <button type="button" class="chip" id="btn-shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">Shortcuts (?)</button>
       </div>
 
       <nav class="chunk-strip" id="chunk-nav" aria-label="Jump to timestamp chunk">
@@ -46,7 +48,7 @@
   </header>
 
   <main id="transcript-root" tabindex="-1">
-    <p class="hint-banner">Tap any Arabic word to jump straight to that moment in the audio, or press play on any chunk.</p>
+    <p class="hint-banner" id="hint-banner">Tap any Arabic word to jump there, use <strong>Loop</strong> / <strong>Loop quote</strong> on any chunk, or tap <strong>Loop words (A–B)</strong> to endlessly repeat any exact phrase.</p>
     <div id="segments-container" class="segments-list" aria-live="off">
       <div class="loading-state">Loading transcript…</div>
     </div>
@@ -54,10 +56,43 @@
 
   <div class="status-announcer visually-hidden" id="live-status" aria-live="polite" aria-atomic="true"></div>
 
+  <dialog id="shortcuts-dialog" class="shortcuts-dialog" aria-labelledby="shortcuts-title">
+    <div class="shortcuts-header">
+      <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      <button type="button" class="icon-btn" id="btn-close-shortcuts" aria-label="Close shortcuts">✕</button>
+    </div>
+    <dl class="shortcuts-grid">
+      <div class="shortcut-row"><dt><kbd>Space</kbd> / <kbd>K</kbd></dt><dd>Play / Pause</dd></div>
+      <div class="shortcut-row"><dt><kbd>←</kbd> / <kbd>→</kbd></dt><dd>Rewind / Forward 5s</dd></div>
+      <div class="shortcut-row"><dt><kbd>J</kbd> / <kbd>L</kbd></dt><dd>Rewind / Forward 10s</dd></div>
+      <div class="shortcut-row"><dt><kbd>&lt;</kbd> / <kbd>&gt;</kbd></dt><dd>Slower / Faster speed</dd></div>
+      <div class="shortcut-row"><dt><kbd>M</kbd></dt><dd>Mute / Unmute</dd></div>
+      <div class="shortcut-row"><dt><kbd>0</kbd> – <kbd>9</kbd></dt><dd>Jump to 0% – 90%</dd></div>
+      <div class="shortcut-row"><dt><kbd>P</kbd> / <kbd>N</kbd> or <kbd>[</kbd> / <kbd>]</kbd></dt><dd>Previous / Next chunk</dd></div>
+      <div class="shortcut-row"><dt><kbd>R</kbd></dt><dd>Loop current chunk</dd></div>
+      <div class="shortcut-row"><dt><kbd>A</kbd></dt><dd>Pick word range (A–B) to loop</dd></div>
+      <div class="shortcut-row"><dt><kbd>Q</kbd></dt><dd>Loop quote («…») in current chunk</dd></div>
+      <div class="shortcut-row"><dt><kbd>Esc</kbd></dt><dd>Cancel pick / Clear loop / Close</dd></div>
+      <div class="shortcut-row"><dt><kbd>?</kbd></dt><dd>Show / Hide shortcuts</dd></div>
+    </dl>
+  </dialog>
+
   <footer class="player-dock" aria-label="Audio player">
     <audio id="audio-el" preload="auto" playsinline></audio>
 
     <div class="player-inner">
+      <div class="loop-bar" id="loop-bar" hidden>
+        <div class="loop-bar-info">
+          <span class="loop-bar-icon" aria-hidden="true">↻</span>
+          <span class="loop-bar-text" id="loop-bar-text">Loop active</span>
+          <span class="loop-bar-count" id="loop-bar-count" hidden>×1</span>
+        </div>
+        <div class="loop-bar-actions">
+          <button type="button" class="loop-bar-btn" id="btn-loop-repick" hidden>Re-pick</button>
+          <button type="button" class="loop-bar-btn loop-bar-clear" id="btn-loop-clear">Clear</button>
+        </div>
+      </div>
+
       <div class="progress-row">
         <span class="time-label" id="time-current">00:00</span>
         <label for="seek-slider" class="visually-hidden">Seek audio position</label>

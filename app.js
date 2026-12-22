@@ -24,19 +24,34 @@
   const toggleAutoscroll = document.getElementById("toggle-autoscroll");
   const toggleChunkMode = document.getElementById("toggle-chunk-mode");
   const toggleLoop = document.getElementById("toggle-loop");
+  const toggleLoopRange = document.getElementById("toggle-loop-range");
   const toggleTheme = document.getElementById("toggle-theme");
+  const btnShortcuts = document.getElementById("btn-shortcuts");
+  const shortcutsDialog = document.getElementById("shortcuts-dialog");
+  const btnCloseShortcuts = document.getElementById("btn-close-shortcuts");
+
+  const loopBar = document.getElementById("loop-bar");
+  const loopBarText = document.getElementById("loop-bar-text");
+  const loopBarCount = document.getElementById("loop-bar-count");
+  const btnLoopRepick = document.getElementById("btn-loop-repick");
+  const btnLoopClear = document.getElementById("btn-loop-clear");
 
   const SPEEDS = [0.75, 1, 1.15, 1.25, 1.5];
   const THEMES = ["auto", "light", "dark"];
+  const LOOP_TAIL_PAD = 0.12;
 
   let data = null;
-  let words = []; // Flat sorted array: { id, segIdx, s, e, el, v }
+  let words = []; // Flat sorted array: { idx, segIdx, s, e, el, v }
   let segmentEls = [];
   let chunkPillEls = [];
+  let segmentLoopBtns = [];
+  let segmentQuoteLoopBtns = [];
+  let segmentQuotes = []; // Per-segment array of { startIdx, endIdx, segIdx }
   let activeWordIdx = -1;
   let activeSegIdx = 0;
   let rafId = null;
   let isSeeking = false;
+  let lastLoopWrapAt = 0;
 
   const state = {
     showMs: true,
@@ -45,6 +60,12 @@
     autoScroll: true,
     singleChunk: false,
     loopChunk: false,
+    // Word-range (A–B) loop state
+    pickMode: "idle", // "idle" | "start" | "end"
+    pickStartIdx: null,
+    loopRange: null, // { startIdx, endIdx, label? }
+    activeQuoteLoop: null, // { segIdx, quotePos }
+    loopCount: 1,
     speedIdx: 1,
     themeIdx: 0,
     targetChunkEnd: null,
@@ -58,6 +79,203 @@
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
 
+  function announce(msg) {
+    liveStatus.textContent = msg;
+  }
+
+  function getAudioDuration() {
+    if (Number.isFinite(audio.duration) && audio.duration > 0) return audio.duration;
+    return data ? data.duration : 0;
+  }
+
+  function getActiveLoopBounds() {
+    const dur = getAudioDuration();
+    if (state.loopRange) {
+      const startW = words[state.loopRange.startIdx];
+      const endW = words[state.loopRange.endIdx];
+      if (!startW || !endW) return null;
+      const start = Math.max(0, startW.s);
+      const end = dur > 0 ? Math.min(dur, endW.e + LOOP_TAIL_PAD) : endW.e + LOOP_TAIL_PAD;
+      return { start, end, kind: "range" };
+    }
+    if (state.loopChunk && data && data.segments[activeSegIdx]) {
+      const seg = data.segments[activeSegIdx];
+      const start = Math.max(0, seg.s);
+      const end = dur > 0 ? Math.min(dur, seg.e + LOOP_TAIL_PAD) : seg.e + LOOP_TAIL_PAD;
+      return { start, end, kind: "chunk" };
+    }
+    return null;
+  }
+
+  function updateLoopVisuals() {
+    // Clear existing loop-range classes
+    for (let i = 0; i < words.length; i++) {
+      const cl = words[i].el.classList;
+      if (cl.contains("is-loop-range")) cl.remove("is-loop-range");
+      if (cl.contains("is-loop-start")) cl.remove("is-loop-start");
+      if (cl.contains("is-loop-end")) cl.remove("is-loop-end");
+    }
+
+    if (state.pickMode === "end" && state.pickStartIdx !== null && words[state.pickStartIdx]) {
+      words[state.pickStartIdx].el.classList.add("is-loop-range", "is-loop-start");
+    } else if (state.loopRange) {
+      const { startIdx, endIdx } = state.loopRange;
+      for (let i = startIdx; i <= endIdx; i++) {
+        if (words[i]) words[i].el.classList.add("is-loop-range");
+      }
+      if (words[startIdx]) words[startIdx].el.classList.add("is-loop-start");
+      if (words[endIdx]) words[endIdx].el.classList.add("is-loop-end");
+    }
+
+    document.body.classList.toggle("is-picking-loop", state.pickMode !== "idle");
+
+    // Per-chunk loop buttons
+    segmentLoopBtns.forEach((btn, i) => {
+      const pressed = state.loopChunk && !state.loopRange && activeSegIdx === i;
+      btn.setAttribute("aria-pressed", String(pressed));
+    });
+
+    segmentQuoteLoopBtns.forEach((btn, i) => {
+      if (!btn) return;
+      const pressed = Boolean(state.loopRange && state.activeQuoteLoop && state.activeQuoteLoop.segIdx === i);
+      btn.setAttribute("aria-pressed", String(pressed));
+    });
+
+    // Toolbar chips
+    toggleLoop.setAttribute("aria-pressed", String(state.loopChunk && !state.loopRange));
+    toggleLoopRange.setAttribute("aria-pressed", String(state.pickMode !== "idle" || Boolean(state.loopRange)));
+
+    // Loop status bar in player dock
+    if (state.pickMode === "start") {
+      loopBar.hidden = false;
+      loopBarText.textContent = "Tap the start word (A) to loop";
+      loopBarCount.hidden = true;
+      btnLoopRepick.hidden = true;
+      btnLoopClear.textContent = "Cancel";
+    } else if (state.pickMode === "end") {
+      loopBar.hidden = false;
+      const startW = words[state.pickStartIdx];
+      loopBarText.textContent = `Start set (${startW ? formatTime(startW.s) : "A"}) · Tap the end word (B)`;
+      loopBarCount.hidden = true;
+      btnLoopRepick.hidden = true;
+      btnLoopClear.textContent = "Cancel";
+    } else if (state.loopRange) {
+      const startW = words[state.loopRange.startIdx];
+      const endW = words[state.loopRange.endIdx];
+      const count = state.loopRange.endIdx - state.loopRange.startIdx + 1;
+      const prefix = state.loopRange.label ? `${state.loopRange.label} · ` : "";
+      loopBar.hidden = false;
+      loopBarText.textContent = `${prefix}${formatTime(startW.s)} – ${formatTime(endW.e)} (${count} ${count === 1 ? "word" : "words"})`;
+      loopBarCount.hidden = false;
+      loopBarCount.textContent = `×${state.loopCount}`;
+      btnLoopRepick.hidden = false;
+      btnLoopClear.textContent = "Clear";
+    } else if (state.loopChunk && data && data.segments[activeSegIdx]) {
+      const seg = data.segments[activeSegIdx];
+      loopBar.hidden = false;
+      loopBarText.textContent = `Looping Chunk ${activeSegIdx + 1} (${formatTime(seg.s)} – ${formatTime(seg.e)})`;
+      loopBarCount.hidden = false;
+      loopBarCount.textContent = `×${state.loopCount}`;
+      btnLoopRepick.hidden = true;
+      btnLoopClear.textContent = "Clear";
+    } else {
+      loopBar.hidden = true;
+    }
+
+    document.body.classList.toggle("has-loop-bar", !loopBar.hidden);
+  }
+
+  function clearAllLoops(silent = false) {
+    state.pickMode = "idle";
+    state.pickStartIdx = null;
+    state.loopRange = null;
+    state.activeQuoteLoop = null;
+    state.loopChunk = false;
+    state.loopCount = 1;
+    updateLoopVisuals();
+    if (!silent) announce("Loop cleared");
+  }
+
+  function startWordRangePick() {
+    if (!words.length) return;
+    state.loopChunk = false;
+    state.loopRange = null;
+    state.activeQuoteLoop = null;
+    state.pickMode = "start";
+    state.pickStartIdx = null;
+    state.loopCount = 1;
+    updateLoopVisuals();
+    announce("Tap the first Arabic word to start looping");
+  }
+
+  function setWordRangeLoop(startIdx, endIdx, label = "", quoteMeta = null) {
+    const a = Math.max(0, Math.min(startIdx, endIdx));
+    const b = Math.min(words.length - 1, Math.max(startIdx, endIdx));
+    if (!words[a] || !words[b]) return;
+
+    state.pickMode = "idle";
+    state.pickStartIdx = null;
+    state.loopChunk = false;
+    state.singleChunk = false;
+    state.targetChunkEnd = null;
+    state.loopRange = { startIdx: a, endIdx: b, label };
+    state.activeQuoteLoop = quoteMeta;
+    state.loopCount = 1;
+    lastLoopWrapAt = 0;
+
+    applyBodyClasses();
+    updateLoopVisuals();
+    setActiveSegment(words[a].segIdx, false);
+    updateSpokenStyling(a, words[a].segIdx);
+    seekTo(words[a].s, true);
+    announce(`Looping ${b - a + 1} words from ${formatTime(words[a].s)} to ${formatTime(words[b].e)}`);
+  }
+
+  function loopChunkAt(segIdx) {
+    if (!data || !data.segments[segIdx]) return;
+    // Toggle off if already looping this exact chunk
+    if (state.loopChunk && !state.loopRange && activeSegIdx === segIdx) {
+      clearAllLoops();
+      return;
+    }
+    state.pickMode = "idle";
+    state.pickStartIdx = null;
+    state.loopRange = null;
+    state.activeQuoteLoop = null;
+    state.singleChunk = false;
+    state.targetChunkEnd = null;
+    state.loopChunk = true;
+    state.loopCount = 1;
+    lastLoopWrapAt = 0;
+
+    applyBodyClasses();
+    setActiveSegment(segIdx, true);
+    updateLoopVisuals();
+    seekTo(data.segments[segIdx].s, true);
+    announce(`Looping Chunk ${segIdx + 1}`);
+  }
+
+  function loopQuoteInChunk(segIdx) {
+    const quotes = segmentQuotes[segIdx];
+    if (!quotes || !quotes.length) {
+      announce(`No quote found in Chunk ${segIdx + 1}`);
+      return;
+    }
+    let nextPos = 0;
+    if (state.activeQuoteLoop && state.activeQuoteLoop.segIdx === segIdx) {
+      if (quotes.length === 1) {
+        clearAllLoops();
+        return;
+      }
+      nextPos = (state.activeQuoteLoop.quotePos + 1) % quotes.length;
+    }
+    const q = quotes[nextPos];
+    const label = quotes.length > 1
+      ? `Chunk ${segIdx + 1} quote ${nextPos + 1}/${quotes.length}`
+      : `Chunk ${segIdx + 1} quote`;
+    setWordRangeLoop(q.startIdx, q.endIdx, label, { segIdx, quotePos: nextPos });
+  }
+
   function applyBodyClasses() {
     document.body.classList.toggle("show-ms", state.showMs);
     document.body.classList.toggle("show-en", state.showEn);
@@ -67,7 +285,7 @@
     toggleNotes.setAttribute("aria-pressed", String(state.showNotes));
     toggleAutoscroll.setAttribute("aria-pressed", String(state.autoScroll));
     toggleChunkMode.setAttribute("aria-pressed", String(state.singleChunk));
-    toggleLoop.setAttribute("aria-pressed", String(state.loopChunk));
+    updateLoopVisuals();
   }
 
   function applyTheme() {
@@ -82,6 +300,16 @@
       document.documentElement.setAttribute("data-theme", "dark");
       toggleTheme.textContent = "Theme: Dark";
     }
+  }
+
+  function setSpeedByIndex(idx) {
+    const clamped = Math.max(0, Math.min(SPEEDS.length - 1, idx));
+    state.speedIdx = clamped;
+    const rate = SPEEDS[state.speedIdx];
+    audio.playbackRate = rate;
+    btnSpeed.textContent = `${rate}×`;
+    btnSpeed.setAttribute("aria-label", `Playback speed ${rate}x`);
+    announce(`Playback speed ${rate}x`);
   }
 
   function renderAnnotatedParagraph(items, tagLabel, cssClass, lang) {
@@ -114,6 +342,9 @@
     words = [];
     segmentEls = [];
     chunkPillEls = [];
+    segmentLoopBtns = [];
+    segmentQuoteLoopBtns = [];
+    segmentQuotes = [];
 
     audio.src = data.audio_src;
     seekSlider.max = String(data.duration);
@@ -150,7 +381,7 @@
       playChunkBtn.setAttribute("aria-label", `Play chunk ${segIdx + 1} starting at ${seg.ts}`);
       playChunkBtn.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>${seg.ts}</span>`;
       playChunkBtn.addEventListener("click", () => {
-        if (activeSegIdx === segIdx && !audio.paused) {
+        if (activeSegIdx === segIdx && !audio.paused && !state.loopRange) {
           audio.pause();
         } else {
           playChunk(segIdx, true);
@@ -164,25 +395,29 @@
       meta.appendChild(playChunkBtn);
       meta.appendChild(durSpan);
 
-      const ytLink = document.createElement("a");
-      ytLink.className = "yt-jump";
-      ytLink.href = `${data.source_youtube_url}&t=${Math.floor(seg.s)}s`;
-      ytLink.target = "_blank";
-      ytLink.rel = "noopener noreferrer";
-      ytLink.textContent = "Video ↗";
-      ytLink.setAttribute("aria-label", `Open YouTube video at ${seg.ts}`);
+      const actions = document.createElement("div");
+      actions.className = "segment-actions";
 
-      header.appendChild(meta);
-      header.appendChild(ytLink);
-      card.appendChild(header);
+      const loopChunkBtn = document.createElement("button");
+      loopChunkBtn.type = "button";
+      loopChunkBtn.className = "segment-loop-btn";
+      loopChunkBtn.setAttribute("aria-pressed", "false");
+      loopChunkBtn.setAttribute("aria-label", `Endlessly loop chunk ${segIdx + 1}`);
+      loopChunkBtn.innerHTML = `<span aria-hidden="true">↻</span><span>Loop</span>`;
+      loopChunkBtn.addEventListener("click", () => loopChunkAt(segIdx));
+      actions.appendChild(loopChunkBtn);
+      segmentLoopBtns.push(loopChunkBtn);
 
-      // Arabic synchronized paragraph
+      // Build Arabic block first so we know exact quote word ranges for this chunk
       const arBlock = document.createElement("p");
       arBlock.className = "arabic-block";
       arBlock.lang = "ar";
       arBlock.dir = "rtl";
 
+      const quotesInSeg = [];
       let inQuote = false;
+      let currentQuoteStart = null;
+
       for (const item of seg.ar) {
         if (item.t === "n") {
           const note = document.createElement("span");
@@ -197,9 +432,13 @@
           arBlock.appendChild(punct);
           arBlock.appendChild(document.createTextNode(" "));
         } else {
+          const wordIndex = words.length;
           const startsQuote = item.v.includes("«");
           const endsQuote = item.v.includes("»");
-          if (startsQuote) inQuote = true;
+          if (startsQuote) {
+            inQuote = true;
+            currentQuoteStart = wordIndex;
+          }
 
           const span = document.createElement("span");
           span.className = inQuote ? "word is-quote" : "word";
@@ -218,9 +457,8 @@
           } else {
             span.textContent = item.v;
           }
-          const wordIndex = words.length;
           span.dataset.widx = String(wordIndex);
-          span.addEventListener("click", () => jumpToWord(wordIndex));
+          span.addEventListener("click", () => handleWordClick(wordIndex));
           arBlock.appendChild(span);
           arBlock.appendChild(document.createTextNode(" "));
           words.push({
@@ -231,9 +469,48 @@
             v: item.v,
             el: span,
           });
-          if (endsQuote) inQuote = false;
+          if (endsQuote) {
+            if (currentQuoteStart !== null) {
+              quotesInSeg.push({ startIdx: currentQuoteStart, endIdx: wordIndex, segIdx });
+              currentQuoteStart = null;
+            }
+            inQuote = false;
+          }
         }
       }
+
+      if (currentQuoteStart !== null && words.length > 0) {
+        quotesInSeg.push({ startIdx: currentQuoteStart, endIdx: words.length - 1, segIdx });
+      }
+      segmentQuotes.push(quotesInSeg);
+
+      if (quotesInSeg.length > 0) {
+        const quoteBtn = document.createElement("button");
+        quoteBtn.type = "button";
+        quoteBtn.className = "segment-loop-btn";
+        quoteBtn.setAttribute("aria-pressed", "false");
+        const qLabel = quotesInSeg.length > 1 ? `Loop quote (${quotesInSeg.length})` : "Loop quote";
+        quoteBtn.setAttribute("aria-label", `Loop Quran or Hadith quote in chunk ${segIdx + 1}`);
+        quoteBtn.innerHTML = `<span aria-hidden="true">«↻»</span><span>${qLabel}</span>`;
+        quoteBtn.addEventListener("click", () => loopQuoteInChunk(segIdx));
+        actions.appendChild(quoteBtn);
+        segmentQuoteLoopBtns.push(quoteBtn);
+      } else {
+        segmentQuoteLoopBtns.push(null);
+      }
+
+      const ytLink = document.createElement("a");
+      ytLink.className = "yt-jump";
+      ytLink.href = `${data.source_youtube_url}&t=${Math.floor(seg.s)}s`;
+      ytLink.target = "_blank";
+      ytLink.rel = "noopener noreferrer";
+      ytLink.textContent = "Video ↗";
+      ytLink.setAttribute("aria-label", `Open YouTube video at ${seg.ts}`);
+      actions.appendChild(ytLink);
+
+      header.appendChild(meta);
+      header.appendChild(actions);
+      card.appendChild(header);
       card.appendChild(arBlock);
 
       // Translations
@@ -250,12 +527,11 @@
     chunkNav.replaceChildren(navFrag);
     segmentsContainer.replaceChildren(segFrag);
     setActiveSegment(0, false);
+    updateLoopVisuals();
     setupMediaSession();
   }
 
   function findWordIndexAtTime(t) {
-    // Binary search for the word whose [s, e] contains t, or if in a tiny inter-word gap
-    // within the same chunk, hold the most recently started word up to 0.35s past its end.
     let lo = 0;
     let hi = words.length - 1;
     let best = -1;
@@ -274,7 +550,6 @@
     const w = words[best];
     if (t <= w.e + 0.04) return best;
 
-    // If next word is in the same segment and gap is short (< 0.45s), keep previous word lit smoothly
     const next = words[best + 1];
     if (next && next.segIdx === w.segIdx && t < next.s && (next.s - w.e) < 0.45) {
       return best;
@@ -299,17 +574,18 @@
       activeSegIdx = segIdx;
       activeChunkBadge.textContent = `Chunk ${segIdx + 1} / ${data.segments.length}`;
 
-      // Keep active nav pill visible
       chunkPillEls[segIdx]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
 
       if (shouldScroll && state.autoScroll) {
         segmentEls[segIdx].scrollIntoView({ behavior: "smooth", block: "center" });
       }
+      if (state.loopChunk && !state.loopRange) {
+        updateLoopVisuals();
+      }
     }
   }
 
   function updateSpokenStyling(wordIdx, segIdx) {
-    // Only touch words inside the active segment (plus clear any previously active word)
     if (activeWordIdx !== -1 && words[activeWordIdx]) {
       words[activeWordIdx].el.classList.remove("is-active");
     }
@@ -322,10 +598,23 @@
       if (state.autoScroll && !audio.paused) {
         const rect = w.el.getBoundingClientRect();
         const vh = window.innerHeight;
-        if (rect.top < 70 || rect.bottom > vh - 160) {
+        if (rect.top < 70 || rect.bottom > vh - 180) {
           w.el.scrollIntoView({ behavior: "smooth", block: "center" });
         }
       }
+    }
+  }
+
+  function wrapLoop(bounds) {
+    const now = performance.now();
+    if (now - lastLoopWrapAt > 250) {
+      state.loopCount += 1;
+      lastLoopWrapAt = now;
+      loopBarCount.textContent = `×${state.loopCount}`;
+    }
+    audio.currentTime = bounds.start;
+    if (audio.paused) {
+      audio.play().catch(() => {});
     }
   }
 
@@ -333,14 +622,15 @@
     if (!data) return;
     const t = audio.currentTime;
 
-    // Handle loop or single-chunk boundary
-    if (!audio.paused && activeSegIdx >= 0) {
-      const seg = data.segments[activeSegIdx];
-      if (state.loopChunk && t >= seg.e + 0.12) {
-        audio.currentTime = Math.max(0, seg.s);
-        return;
-      }
-      if (state.singleChunk && state.targetChunkEnd !== null && t >= state.targetChunkEnd) {
+    // Handle endless loop (word range takes priority over chunk loop) or single-chunk stop
+    if (!audio.paused) {
+      const loopBounds = getActiveLoopBounds();
+      if (loopBounds) {
+        if (t >= loopBounds.end) {
+          wrapLoop(loopBounds);
+          return;
+        }
+      } else if (state.singleChunk && state.targetChunkEnd !== null && t >= state.targetChunkEnd) {
         audio.pause();
         state.targetChunkEnd = null;
         return;
@@ -413,16 +703,50 @@
     if (!data) return;
     const clamped = Math.max(0, Math.min(data.segments.length - 1, segIdx));
     const seg = data.segments[clamped];
-    state.targetChunkEnd = state.singleChunk ? seg.e + 0.15 : null;
+
+    if (state.loopRange) {
+      state.loopRange = null;
+      state.activeQuoteLoop = null;
+    }
+    if (state.loopChunk) {
+      state.loopCount = 1;
+      lastLoopWrapAt = 0;
+    }
+
+    state.targetChunkEnd = state.singleChunk && !state.loopChunk ? seg.e + 0.15 : null;
     setActiveSegment(clamped, true);
+    updateLoopVisuals();
     seekTo(seg.s, autoplay);
+  }
+
+  function handleWordClick(wordIdx) {
+    if (state.pickMode === "start") {
+      state.pickStartIdx = wordIdx;
+      state.pickMode = "end";
+      updateLoopVisuals();
+      announce("Start word set. Now tap the end word to loop.");
+      return;
+    }
+    if (state.pickMode === "end") {
+      setWordRangeLoop(state.pickStartIdx, wordIdx);
+      return;
+    }
+    jumpToWord(wordIdx);
   }
 
   function jumpToWord(wordIdx) {
     const w = words[wordIdx];
     if (!w) return;
+
+    // If tapping outside an active custom word-range loop, exit that range loop naturally
+    if (state.loopRange && (wordIdx < state.loopRange.startIdx || wordIdx > state.loopRange.endIdx)) {
+      state.loopRange = null;
+      state.activeQuoteLoop = null;
+      updateLoopVisuals();
+    }
+
     const seg = data.segments[w.segIdx];
-    state.targetChunkEnd = state.singleChunk ? seg.e + 0.15 : null;
+    state.targetChunkEnd = state.singleChunk && !state.loopChunk && !state.loopRange ? seg.e + 0.15 : null;
     setActiveSegment(w.segIdx, false);
     updateSpokenStyling(wordIdx, w.segIdx);
     seekTo(w.s, true);
@@ -430,7 +754,13 @@
 
   function togglePlay() {
     if (audio.paused || audio.ended) {
-      if (state.singleChunk && data) {
+      const loopBounds = getActiveLoopBounds();
+      if (loopBounds) {
+        if (audio.currentTime < loopBounds.start - 0.05 || audio.currentTime >= loopBounds.end) {
+          audio.currentTime = loopBounds.start;
+        }
+        state.targetChunkEnd = null;
+      } else if (state.singleChunk && data) {
         const seg = data.segments[activeSegIdx];
         if (audio.currentTime >= seg.e) {
           audio.currentTime = seg.s;
@@ -442,6 +772,22 @@
       audio.play().catch(() => {});
     } else {
       audio.pause();
+    }
+  }
+
+  function seekRelative(deltaSec) {
+    const dur = getAudioDuration();
+    const target = Math.max(0, Math.min(dur || Infinity, audio.currentTime + deltaSec));
+    audio.currentTime = target;
+    syncUI();
+  }
+
+  function toggleShortcutsDialog() {
+    if (!shortcutsDialog) return;
+    if (shortcutsDialog.open) {
+      shortcutsDialog.close();
+    } else {
+      shortcutsDialog.showModal();
     }
   }
 
@@ -465,14 +811,8 @@
     });
     navigator.mediaSession.setActionHandler("play", () => audio.play());
     navigator.mediaSession.setActionHandler("pause", () => audio.pause());
-    navigator.mediaSession.setActionHandler("seekbackward", () => {
-      audio.currentTime = Math.max(0, audio.currentTime - 5);
-      syncUI();
-    });
-    navigator.mediaSession.setActionHandler("seekforward", () => {
-      audio.currentTime = Math.min(data.duration, audio.currentTime + 5);
-      syncUI();
-    });
+    navigator.mediaSession.setActionHandler("seekbackward", () => seekRelative(-5));
+    navigator.mediaSession.setActionHandler("seekforward", () => seekRelative(5));
     navigator.mediaSession.setActionHandler("previoustrack", () => playChunk(activeSegIdx - 1, true));
     navigator.mediaSession.setActionHandler("nexttrack", () => playChunk(activeSegIdx + 1, true));
   }
@@ -488,6 +828,11 @@
     syncUI();
   });
   audio.addEventListener("ended", () => {
+    const loopBounds = getActiveLoopBounds();
+    if (loopBounds) {
+      wrapLoop(loopBounds);
+      return;
+    }
     updatePlayButton();
     stopRafLoop();
     syncUI();
@@ -520,23 +865,13 @@
   btnPlayPause.addEventListener("click", togglePlay);
   btnPrevChunk.addEventListener("click", () => playChunk(activeSegIdx - 1, !audio.paused));
   btnNextChunk.addEventListener("click", () => playChunk(activeSegIdx + 1, !audio.paused));
-  btnBack5.addEventListener("click", () => {
-    audio.currentTime = Math.max(0, audio.currentTime - 5);
-    syncUI();
-  });
-  btnFwd5.addEventListener("click", () => {
-    const dur = Number.isFinite(audio.duration) ? audio.duration : (data ? data.duration : 0);
-    audio.currentTime = Math.min(dur, audio.currentTime + 5);
-    syncUI();
-  });
-  btnSpeed.addEventListener("click", () => {
-    state.speedIdx = (state.speedIdx + 1) % SPEEDS.length;
-    const rate = SPEEDS[state.speedIdx];
-    audio.playbackRate = rate;
-    btnSpeed.textContent = `${rate}×`;
-    btnSpeed.setAttribute("aria-label", `Playback speed ${rate}x`);
-    liveStatus.textContent = `Playback speed ${rate}x`;
-  });
+  btnBack5.addEventListener("click", () => seekRelative(-5));
+  btnFwd5.addEventListener("click", () => seekRelative(5));
+  btnSpeed.addEventListener("click", () => setSpeedByIndex((state.speedIdx + 1) % SPEEDS.length));
+
+  // Loop bar buttons
+  btnLoopRepick.addEventListener("click", startWordRangePick);
+  btnLoopClear.addEventListener("click", () => clearAllLoops());
 
   // Display & mode toggles
   toggleMs.addEventListener("click", () => { state.showMs = !state.showMs; applyBodyClasses(); });
@@ -546,32 +881,117 @@
   toggleChunkMode.addEventListener("click", () => {
     state.singleChunk = !state.singleChunk;
     if (state.singleChunk && data) {
+      clearAllLoops(true);
       state.targetChunkEnd = data.segments[activeSegIdx].e + 0.15;
     } else {
       state.targetChunkEnd = null;
     }
     applyBodyClasses();
   });
-  toggleLoop.addEventListener("click", () => { state.loopChunk = !state.loopChunk; applyBodyClasses(); });
+  toggleLoop.addEventListener("click", () => {
+    if (state.loopChunk && !state.loopRange) {
+      clearAllLoops();
+    } else {
+      loopChunkAt(activeSegIdx);
+    }
+  });
+  toggleLoopRange.addEventListener("click", () => {
+    if (state.pickMode !== "idle") {
+      clearAllLoops();
+    } else {
+      startWordRangePick();
+    }
+  });
   toggleTheme.addEventListener("click", () => {
     state.themeIdx = (state.themeIdx + 1) % THEMES.length;
     applyTheme();
   });
+  btnShortcuts.addEventListener("click", toggleShortcutsDialog);
+  btnCloseShortcuts.addEventListener("click", () => shortcutsDialog.close());
+  shortcutsDialog.addEventListener("click", (e) => {
+    if (e.target === shortcutsDialog) shortcutsDialog.close();
+  });
 
-  // Keyboard shortcuts (Space: play/pause, Left/Right: -/+5s)
+  // Standard YouTube & media player keyboard shortcuts
   document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = document.activeElement?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-    if (e.code === "Space" && tag !== "BUTTON") {
+
+    if (e.key === "Escape") {
+      if (shortcutsDialog.open) {
+        shortcutsDialog.close();
+      } else if (state.pickMode !== "idle" || state.loopRange || state.loopChunk) {
+        clearAllLoops();
+      }
+      return;
+    }
+
+    if (e.key === "?" || (e.key === "/" && e.shiftKey)) {
+      e.preventDefault();
+      toggleShortcutsDialog();
+      return;
+    }
+
+    if (shortcutsDialog.open) return;
+
+    const key = e.key.toLowerCase();
+
+    if ((e.code === "Space" && tag !== "BUTTON") || key === "k") {
       e.preventDefault();
       togglePlay();
     } else if (e.key === "ArrowLeft") {
-      audio.currentTime = Math.max(0, audio.currentTime - 5);
-      syncUI();
+      e.preventDefault();
+      seekRelative(-5);
     } else if (e.key === "ArrowRight") {
-      const dur = Number.isFinite(audio.duration) ? audio.duration : (data ? data.duration : 0);
-      audio.currentTime = Math.min(dur, audio.currentTime + 5);
-      syncUI();
+      e.preventDefault();
+      seekRelative(5);
+    } else if (key === "j") {
+      e.preventDefault();
+      seekRelative(-10);
+    } else if (key === "l") {
+      e.preventDefault();
+      seekRelative(10);
+    } else if (e.key === "<" || (e.key === "," && e.shiftKey)) {
+      e.preventDefault();
+      setSpeedByIndex(state.speedIdx - 1);
+    } else if (e.key === ">" || (e.key === "." && e.shiftKey)) {
+      e.preventDefault();
+      setSpeedByIndex(state.speedIdx + 1);
+    } else if (key === "m") {
+      e.preventDefault();
+      audio.muted = !audio.muted;
+      announce(audio.muted ? "Muted" : "Unmuted");
+    } else if (e.key >= "0" && e.key <= "9") {
+      const dur = getAudioDuration();
+      if (dur > 0) {
+        e.preventDefault();
+        const pct = Number(e.key) / 10;
+        seekTo(dur * pct, !audio.paused);
+      }
+    } else if (key === "p" || e.key === "[") {
+      e.preventDefault();
+      playChunk(activeSegIdx - 1, !audio.paused);
+    } else if (key === "n" || e.key === "]") {
+      e.preventDefault();
+      playChunk(activeSegIdx + 1, !audio.paused);
+    } else if (key === "r") {
+      e.preventDefault();
+      if (state.loopChunk && !state.loopRange) {
+        clearAllLoops();
+      } else {
+        loopChunkAt(activeSegIdx);
+      }
+    } else if (key === "a") {
+      e.preventDefault();
+      if (state.pickMode !== "idle") {
+        clearAllLoops();
+      } else {
+        startWordRangePick();
+      }
+    } else if (key === "q") {
+      e.preventDefault();
+      loopQuoteInChunk(activeSegIdx);
     }
   });
 

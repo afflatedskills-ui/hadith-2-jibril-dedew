@@ -25,6 +25,9 @@
   --highlight-text-light: #1c1917;
   --highlight-text-dark: #111418;
 
+  --loop-bg-light: rgba(15, 107, 94, 0.14);
+  --loop-bg-dark: rgba(52, 211, 153, 0.2);
+
   --quote-text-light: #0b5248;
   --quote-text-dark: #a7f3d0;
   --quote-mark-light: #b45309;
@@ -47,6 +50,7 @@
   --accent-soft: var(--accent-soft-light);
   --highlight-bg: var(--highlight-bg-light);
   --highlight-text: var(--highlight-text-light);
+  --loop-bg: var(--loop-bg-light);
   --quote-text: var(--quote-text-light);
   --quote-mark: var(--quote-mark-light);
   --note-bg: var(--note-bg-light);
@@ -75,6 +79,7 @@
     --accent-soft: var(--accent-soft-dark);
     --highlight-bg: var(--highlight-bg-dark);
     --highlight-text: var(--highlight-text-dark);
+    --loop-bg: var(--loop-bg-dark);
     --quote-text: var(--quote-text-dark);
     --quote-mark: var(--quote-mark-dark);
     --note-bg: var(--note-bg-dark);
@@ -95,6 +100,7 @@
     --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
     --highlight-bg: light-dark(var(--highlight-bg-light), var(--highlight-bg-dark));
     --highlight-text: light-dark(var(--highlight-text-light), var(--highlight-text-dark));
+    --loop-bg: light-dark(var(--loop-bg-light), var(--loop-bg-dark));
     --quote-text: light-dark(var(--quote-text-light), var(--quote-text-dark));
     --quote-mark: light-dark(var(--quote-mark-light), var(--quote-mark-dark));
     --note-bg: light-dark(var(--note-bg-light), var(--note-bg-dark));
@@ -119,6 +125,7 @@
   --accent-soft: var(--accent-soft-dark);
   --highlight-bg: var(--highlight-bg-dark);
   --highlight-text: var(--highlight-text-dark);
+  --loop-bg: var(--loop-bg-dark);
   --quote-text: var(--quote-text-dark);
   --quote-mark: var(--quote-mark-dark);
   --note-bg: var(--note-bg-dark);
@@ -156,6 +163,10 @@ body {
   line-height: 1.6;
   overflow-wrap: break-word;
   padding-bottom: calc(var(--dock-height) + env(safe-area-inset-bottom, 0px) + 1.5rem);
+}
+
+body.has-loop-bar {
+  padding-bottom: calc(var(--dock-height) + 3.25rem + env(safe-area-inset-bottom, 0px) + 1.5rem);
 }
 
 .visually-hidden:where(:not(:focus-within, :active)) {
@@ -376,7 +387,7 @@ main {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.65rem;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
@@ -384,6 +395,13 @@ main {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
+}
+
+.segment-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
 }
 
 .segment-play-btn {
@@ -407,6 +425,35 @@ main {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-contrast);
+}
+
+.segment-loop-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  min-block-size: var(--target-size);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.segment-loop-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.segment-loop-btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .segment-duration {
@@ -443,7 +490,7 @@ main {
   word-spacing: 0.06em;
 }
 
-/* Words: NEVER change font-weight or horizontal padding on .active so RTL lines never jitter */
+/* Words: NEVER change font-weight or horizontal padding on .active/.is-loop-range so RTL lines never jitter */
 .word {
   cursor: pointer;
   border-radius: 0.3rem;
@@ -455,6 +502,10 @@ main {
   background-color: var(--accent-soft);
 }
 
+body.is-picking-loop .word {
+  cursor: crosshair;
+}
+
 .word.is-quote {
   color: var(--quote-text);
 }
@@ -463,6 +514,19 @@ main {
   color: var(--quote-mark);
   font-weight: 700;
   user-select: text;
+}
+
+.word.is-loop-range {
+  background-color: var(--loop-bg);
+  box-shadow: 0 0 0 2px var(--loop-bg);
+}
+
+.word.is-loop-start,
+.word.is-loop-end {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 
 .word.is-active {
@@ -569,6 +633,82 @@ body:not(.show-en) .translation-en {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+}
+
+/* Active loop status bar inside player dock */
+.loop-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.32rem 0.65rem;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.loop-bar[hidden] {
+  display: none;
+}
+
+.loop-bar-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+
+.loop-bar-icon {
+  color: var(--accent);
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+
+.loop-bar-text {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.loop-bar-count {
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.loop-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+}
+
+.loop-bar-btn {
+  appearance: none;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  min-block-size: max(28px, calc(var(--target-size) - 6px));
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.loop-bar-clear {
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .progress-row {
@@ -694,4 +834,83 @@ body:not(.show-en) .translation-en {
   .transport-row {
     justify-content: space-between;
   }
+}
+
+/* Keyboard shortcuts dialog */
+.shortcuts-dialog {
+  width: min(92vw, 28rem);
+  padding: 1.15rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.25);
+}
+
+.shortcuts-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+.shortcuts-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.shortcuts-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.shortcuts-grid {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.25rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
+.shortcut-row:last-child {
+  border-bottom: none;
+}
+
+.shortcut-row dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.shortcut-row dd {
+  margin: 0;
+  color: var(--text);
+  text-align: right;
+}
+
+kbd {
+  display: inline-block;
+  min-inline-size: 1.45rem;
+  padding: 0.12rem 0.38rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: 0.32rem;
 }
