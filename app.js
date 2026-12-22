@@ -1,6 +1,7 @@
 (() => {
   const audio = document.getElementById("audio-el");
   const segmentsContainer = document.getElementById("segments-container");
+  const stickyControls = document.getElementById("sticky-controls");
   const chunkNav = document.getElementById("chunk-nav");
   const seekSlider = document.getElementById("seek-slider");
   const timeCurrent = document.getElementById("time-current");
@@ -598,7 +599,8 @@
       if (state.autoScroll && !audio.paused) {
         const rect = w.el.getBoundingClientRect();
         const vh = window.innerHeight;
-        if (rect.top < 70 || rect.bottom > vh - 180) {
+        const topClear = stickyControls ? stickyControls.getBoundingClientRect().bottom + 14 : 70;
+        if (rect.top < topClear || rect.bottom > vh - 180) {
           w.el.scrollIntoView({ behavior: "smooth", block: "center" });
         }
       }
