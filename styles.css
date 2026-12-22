@@ -28,6 +28,11 @@
   --spoken-light: #0f5c51;
   --spoken-dark: #86efac;
 
+  --quote-text-light: #0b5248;
+  --quote-text-dark: #a7f3d0;
+  --quote-mark-light: #b45309;
+  --quote-mark-dark: #fbbf24;
+
   --note-bg-light: #f3efe6;
   --note-bg-dark: #202933;
   --note-text-light: #5f5749;
@@ -46,6 +51,8 @@
   --highlight-bg: var(--highlight-bg-light);
   --highlight-text: var(--highlight-text-light);
   --spoken: var(--spoken-light);
+  --quote-text: var(--quote-text-light);
+  --quote-mark: var(--quote-mark-light);
   --note-bg: var(--note-bg-light);
   --note-text: var(--note-text-light);
 
@@ -73,6 +80,8 @@
     --highlight-bg: var(--highlight-bg-dark);
     --highlight-text: var(--highlight-text-dark);
     --spoken: var(--spoken-dark);
+    --quote-text: var(--quote-text-dark);
+    --quote-mark: var(--quote-mark-dark);
     --note-bg: var(--note-bg-dark);
     --note-text: var(--note-text-dark);
   }
@@ -92,6 +101,8 @@
     --highlight-bg: light-dark(var(--highlight-bg-light), var(--highlight-bg-dark));
     --highlight-text: light-dark(var(--highlight-text-light), var(--highlight-text-dark));
     --spoken: light-dark(var(--spoken-light), var(--spoken-dark));
+    --quote-text: light-dark(var(--quote-text-light), var(--quote-text-dark));
+    --quote-mark: light-dark(var(--quote-mark-light), var(--quote-mark-dark));
     --note-bg: light-dark(var(--note-bg-light), var(--note-bg-dark));
     --note-text: light-dark(var(--note-text-light), var(--note-text-dark));
   }
@@ -115,6 +126,8 @@
   --highlight-bg: var(--highlight-bg-dark);
   --highlight-text: var(--highlight-text-dark);
   --spoken: var(--spoken-dark);
+  --quote-text: var(--quote-text-dark);
+  --quote-mark: var(--quote-mark-dark);
   --note-bg: var(--note-bg-dark);
   --note-text: var(--note-text-dark);
 }
@@ -453,10 +466,24 @@ main {
   color: var(--spoken);
 }
 
+.word.is-quote {
+  color: var(--quote-text);
+}
+
+.quote-mark {
+  color: var(--quote-mark);
+  font-weight: 700;
+  user-select: text;
+}
+
 .word.is-active {
   background-color: var(--highlight-bg);
   color: var(--highlight-text);
   box-shadow: 0 0 0 3px var(--highlight-bg);
+}
+
+.word.is-active .quote-mark {
+  color: var(--highlight-text);
 }
 
 .sep-punct {

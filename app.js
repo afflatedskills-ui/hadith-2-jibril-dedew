@@ -182,6 +182,7 @@
       arBlock.lang = "ar";
       arBlock.dir = "rtl";
 
+      let inQuote = false;
       for (const item of seg.ar) {
         if (item.t === "n") {
           const note = document.createElement("span");
@@ -196,9 +197,27 @@
           arBlock.appendChild(punct);
           arBlock.appendChild(document.createTextNode(" "));
         } else {
+          const startsQuote = item.v.includes("«");
+          const endsQuote = item.v.includes("»");
+          if (startsQuote) inQuote = true;
+
           const span = document.createElement("span");
-          span.className = "word";
-          span.textContent = item.v;
+          span.className = inQuote ? "word is-quote" : "word";
+          if (startsQuote || endsQuote) {
+            for (const part of item.v.split(/([«»])/)) {
+              if (!part) continue;
+              if (part === "«" || part === "»") {
+                const gm = document.createElement("span");
+                gm.className = "quote-mark";
+                gm.textContent = part;
+                span.appendChild(gm);
+              } else {
+                span.appendChild(document.createTextNode(part));
+              }
+            }
+          } else {
+            span.textContent = item.v;
+          }
           const wordIndex = words.length;
           span.dataset.widx = String(wordIndex);
           span.addEventListener("click", () => jumpToWord(wordIndex));
@@ -212,6 +231,7 @@
             v: item.v,
             el: span,
           });
+          if (endsQuote) inQuote = false;
         }
       }
       card.appendChild(arBlock);
