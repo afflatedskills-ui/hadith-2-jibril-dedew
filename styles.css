@@ -25,9 +25,6 @@
   --highlight-text-light: #1c1917;
   --highlight-text-dark: #111418;
 
-  --spoken-light: #0f5c51;
-  --spoken-dark: #86efac;
-
   --quote-text-light: #0b5248;
   --quote-text-dark: #a7f3d0;
   --quote-mark-light: #b45309;
@@ -50,7 +47,6 @@
   --accent-soft: var(--accent-soft-light);
   --highlight-bg: var(--highlight-bg-light);
   --highlight-text: var(--highlight-text-light);
-  --spoken: var(--spoken-light);
   --quote-text: var(--quote-text-light);
   --quote-mark: var(--quote-mark-light);
   --note-bg: var(--note-bg-light);
@@ -79,7 +75,6 @@
     --accent-soft: var(--accent-soft-dark);
     --highlight-bg: var(--highlight-bg-dark);
     --highlight-text: var(--highlight-text-dark);
-    --spoken: var(--spoken-dark);
     --quote-text: var(--quote-text-dark);
     --quote-mark: var(--quote-mark-dark);
     --note-bg: var(--note-bg-dark);
@@ -100,7 +95,6 @@
     --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
     --highlight-bg: light-dark(var(--highlight-bg-light), var(--highlight-bg-dark));
     --highlight-text: light-dark(var(--highlight-text-light), var(--highlight-text-dark));
-    --spoken: light-dark(var(--spoken-light), var(--spoken-dark));
     --quote-text: light-dark(var(--quote-text-light), var(--quote-text-dark));
     --quote-mark: light-dark(var(--quote-mark-light), var(--quote-mark-dark));
     --note-bg: light-dark(var(--note-bg-light), var(--note-bg-dark));
@@ -125,7 +119,6 @@
   --accent-soft: var(--accent-soft-dark);
   --highlight-bg: var(--highlight-bg-dark);
   --highlight-text: var(--highlight-text-dark);
-  --spoken: var(--spoken-dark);
   --quote-text: var(--quote-text-dark);
   --quote-mark: var(--quote-mark-dark);
   --note-bg: var(--note-bg-dark);
@@ -460,10 +453,6 @@ main {
 
 .word:hover {
   background-color: var(--accent-soft);
-}
-
-.word.is-spoken {
-  color: var(--spoken);
 }
 
 .word.is-quote {
