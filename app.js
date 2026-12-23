@@ -21,6 +21,7 @@
 
   const toggleMs = document.getElementById("toggle-ms");
   const toggleEn = document.getElementById("toggle-en");
+  const toggleVowels = document.getElementById("toggle-vowels");
   const toggleNotes = document.getElementById("toggle-notes");
   const toggleAutoscroll = document.getElementById("toggle-autoscroll");
   const toggleChunkMode = document.getElementById("toggle-chunk-mode");
@@ -57,6 +58,7 @@
   const state = {
     showMs: true,
     showEn: true,
+    fullVowels: false,
     showNotes: false,
     autoScroll: true,
     singleChunk: false,
@@ -277,6 +279,43 @@
     setWordRangeLoop(q.startIdx, q.endIdx, label, { segIdx, quotePos: nextPos });
   }
 
+  function renderWordContent(span, text) {
+    if (text.includes("«") || text.includes("»")) {
+      span.textContent = "";
+      for (const part of text.split(/([«»])/)) {
+        if (!part) continue;
+        if (part === "«" || part === "»") {
+          const gm = document.createElement("span");
+          gm.className = "quote-mark";
+          gm.textContent = part;
+          span.appendChild(gm);
+        } else {
+          span.appendChild(document.createTextNode(part));
+        }
+      }
+    } else {
+      span.textContent = text;
+    }
+  }
+
+  function getWordText(w) {
+    return state.fullVowels && w.vf ? w.vf : w.v;
+  }
+
+  function applyVowelMode() {
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      renderWordContent(w.el, getWordText(w));
+    }
+    if (activeWordIdx !== -1 && words[activeWordIdx]) {
+      activeWordPreview.textContent = getWordText(words[activeWordIdx]);
+    }
+    if (toggleVowels) {
+      toggleVowels.setAttribute("aria-pressed", String(state.fullVowels));
+      toggleVowels.textContent = state.fullVowels ? "Vowels: Full" : "Vowels: Standard";
+    }
+  }
+
   function applyBodyClasses() {
     document.body.classList.toggle("show-ms", state.showMs);
     document.body.classList.toggle("show-en", state.showEn);
@@ -443,21 +482,8 @@
 
           const span = document.createElement("span");
           span.className = inQuote ? "word is-quote" : "word";
-          if (startsQuote || endsQuote) {
-            for (const part of item.v.split(/([«»])/)) {
-              if (!part) continue;
-              if (part === "«" || part === "»") {
-                const gm = document.createElement("span");
-                gm.className = "quote-mark";
-                gm.textContent = part;
-                span.appendChild(gm);
-              } else {
-                span.appendChild(document.createTextNode(part));
-              }
-            }
-          } else {
-            span.textContent = item.v;
-          }
+          const displayText = state.fullVowels && item.vf ? item.vf : item.v;
+          renderWordContent(span, displayText);
           span.dataset.widx = String(wordIndex);
           span.addEventListener("click", () => handleWordClick(wordIndex));
           arBlock.appendChild(span);
@@ -468,6 +494,7 @@
             s: item.s,
             e: item.e,
             v: item.v,
+            vf: item.vf || item.v,
             el: span,
           });
           if (endsQuote) {
@@ -594,7 +621,7 @@
     if (wordIdx !== -1 && words[wordIdx]) {
       const w = words[wordIdx];
       w.el.classList.add("is-active");
-      activeWordPreview.textContent = w.v;
+      activeWordPreview.textContent = getWordText(w);
 
       if (state.autoScroll && !audio.paused) {
         const rect = w.el.getBoundingClientRect();
@@ -878,6 +905,7 @@
   // Display & mode toggles
   toggleMs.addEventListener("click", () => { state.showMs = !state.showMs; applyBodyClasses(); });
   toggleEn.addEventListener("click", () => { state.showEn = !state.showEn; applyBodyClasses(); });
+  toggleVowels.addEventListener("click", () => { state.fullVowels = !state.fullVowels; applyVowelMode(); announce(state.fullVowels ? "Full Arabic vowels enabled" : "Standard Arabic reader enabled"); });
   toggleNotes.addEventListener("click", () => { state.showNotes = !state.showNotes; applyBodyClasses(); });
   toggleAutoscroll.addEventListener("click", () => { state.autoScroll = !state.autoScroll; applyBodyClasses(); });
   toggleChunkMode.addEventListener("click", () => {
@@ -907,6 +935,7 @@
   toggleTheme.addEventListener("click", () => {
     state.themeIdx = (state.themeIdx + 1) % THEMES.length;
     applyTheme();
+  applyVowelMode();
   });
   btnShortcuts.addEventListener("click", toggleShortcutsDialog);
   btnCloseShortcuts.addEventListener("click", () => shortcutsDialog.close());
@@ -994,6 +1023,11 @@
     } else if (key === "q") {
       e.preventDefault();
       loopQuoteInChunk(activeSegIdx);
+    } else if (key === "v") {
+      e.preventDefault();
+      state.fullVowels = !state.fullVowels;
+      applyVowelMode();
+      announce(state.fullVowels ? "Full Arabic vowels enabled" : "Standard Arabic reader enabled");
     }
   });
 
