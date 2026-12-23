@@ -54,6 +54,9 @@
   let rafId = null;
   let isSeeking = false;
   let lastLoopWrapAt = 0;
+  let pendingSeekHandler = null;
+  let pendingSeekTarget = null;
+  let pendingSeekToken = 0;
 
   const state = {
     showMs: true,
@@ -346,6 +349,7 @@
     const clamped = Math.max(0, Math.min(SPEEDS.length - 1, idx));
     state.speedIdx = clamped;
     const rate = SPEEDS[state.speedIdx];
+    audio.defaultPlaybackRate = rate;
     audio.playbackRate = rate;
     btnSpeed.textContent = `${rate}×`;
     btnSpeed.setAttribute("aria-label", `Playback speed ${rate}x`);
@@ -704,26 +708,36 @@
 
   function seekTo(targetSec, autoplay) {
     const clamped = Math.max(0, targetSec);
+    if (pendingSeekHandler) {
+      audio.removeEventListener("loadedmetadata", pendingSeekHandler);
+      pendingSeekHandler = null;
+    }
+    const token = ++pendingSeekToken;
     if (audio.readyState >= 1) {
+      pendingSeekTarget = null;
       audio.currentTime = clamped;
       syncUI();
       if (autoplay) audio.play().catch(() => {});
       return;
     }
+    pendingSeekTarget = clamped;
     const applySeek = () => {
+      pendingSeekHandler = null;
+      pendingSeekTarget = null;
       audio.currentTime = clamped;
       syncUI();
     };
+    pendingSeekHandler = applySeek;
     audio.addEventListener("loadedmetadata", applySeek, { once: true });
     if (autoplay) {
       // Trigger play synchronously inside user gesture for iOS Safari
       audio.play().then(() => {
-        if (Math.abs(audio.currentTime - clamped) > 0.35) {
+        if (token === pendingSeekToken && Math.abs(audio.currentTime - clamped) > 0.35) {
           audio.currentTime = clamped;
           syncUI();
         }
       }).catch(() => {});
-    } else {
+    } else if (audio.networkState !== HTMLMediaElement.NETWORK_LOADING) {
       audio.load();
     }
   }
@@ -783,22 +797,27 @@
 
   function togglePlay() {
     if (audio.paused || audio.ended) {
+      let seekTarget = null;
       const loopBounds = getActiveLoopBounds();
       if (loopBounds) {
         if (audio.currentTime < loopBounds.start - 0.05 || audio.currentTime >= loopBounds.end) {
-          audio.currentTime = loopBounds.start;
+          seekTarget = loopBounds.start;
         }
         state.targetChunkEnd = null;
       } else if (state.singleChunk && data) {
         const seg = data.segments[activeSegIdx];
         if (audio.currentTime >= seg.e) {
-          audio.currentTime = seg.s;
+          seekTarget = seg.s;
         }
         state.targetChunkEnd = seg.e + 0.15;
       } else {
         state.targetChunkEnd = null;
       }
-      audio.play().catch(() => {});
+      if (seekTarget !== null) {
+        seekTo(seekTarget, true);
+      } else {
+        audio.play().catch(() => {});
+      }
     } else {
       audio.pause();
     }
@@ -806,9 +825,9 @@
 
   function seekRelative(deltaSec) {
     const dur = getAudioDuration();
-    const target = Math.max(0, Math.min(dur || Infinity, audio.currentTime + deltaSec));
-    audio.currentTime = target;
-    syncUI();
+    const baseTime = audio.readyState < 1 && pendingSeekTarget !== null ? pendingSeekTarget : audio.currentTime;
+    const target = Math.max(0, Math.min(dur || Infinity, baseTime + deltaSec));
+    seekTo(target, !audio.paused);
   }
 
   function toggleShortcutsDialog() {
@@ -867,6 +886,7 @@
     syncUI();
   });
   audio.addEventListener("loadedmetadata", () => {
+    audio.playbackRate = SPEEDS[state.speedIdx];
     if (Number.isFinite(audio.duration) && audio.duration > 0) {
       seekSlider.max = String(audio.duration);
       timeTotal.textContent = formatTime(audio.duration);
@@ -882,12 +902,20 @@
     isSeeking = true;
     const t = parseFloat(seekSlider.value);
     timeCurrent.textContent = formatTime(t);
-    audio.currentTime = t;
-    syncUI();
+    if (audio.readyState >= 1) {
+      audio.currentTime = t;
+      syncUI();
+    }
   });
   seekSlider.addEventListener("change", () => {
     isSeeking = false;
-    syncUI();
+    const t = parseFloat(seekSlider.value);
+    if (audio.readyState < 1) {
+      timeCurrent.textContent = formatTime(t);
+      seekTo(t, !audio.paused);
+    } else {
+      syncUI();
+    }
   });
 
   // Transport controls
