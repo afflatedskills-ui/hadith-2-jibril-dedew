@@ -53,6 +53,8 @@
   let activeSegIdx = 0;
   let rafId = null;
   let isSeeking = false;
+  let lastTimeText = "";
+  let lastSliderVal = "";
   let lastLoopWrapAt = 0;
   let pendingSeekHandler = null;
   let pendingSeekTarget = null;
@@ -671,9 +673,19 @@
     }
 
     if (!isSeeking) {
-      seekSlider.value = String(t);
+      const sliderVal = audio.paused || audio.ended
+        ? String(t)
+        : String(Math.round(t * 4) / 4);
+      if (sliderVal !== lastSliderVal) {
+        lastSliderVal = sliderVal;
+        seekSlider.value = sliderVal;
+      }
     }
-    timeCurrent.textContent = formatTime(t);
+    const timeText = formatTime(t);
+    if (timeText !== lastTimeText) {
+      lastTimeText = timeText;
+      timeCurrent.textContent = timeText;
+    }
 
     const wIdx = findWordIndexAtTime(t);
     const segIdx = wIdx !== -1 ? words[wIdx].segIdx : findSegmentAtTime(t);
@@ -897,11 +909,23 @@
 
   // Scrubber
   seekSlider.addEventListener("pointerdown", () => { isSeeking = true; });
-  seekSlider.addEventListener("pointerup", () => { isSeeking = false; });
+  seekSlider.addEventListener("pointerup", () => {
+    isSeeking = false;
+    lastSliderVal = "";
+  });
+  seekSlider.addEventListener("pointercancel", () => {
+    isSeeking = false;
+    lastSliderVal = "";
+    syncUI();
+  });
   seekSlider.addEventListener("input", () => {
     isSeeking = true;
     const t = parseFloat(seekSlider.value);
-    timeCurrent.textContent = formatTime(t);
+    const timeText = formatTime(t);
+    if (timeText !== lastTimeText) {
+      lastTimeText = timeText;
+      timeCurrent.textContent = timeText;
+    }
     if (audio.readyState >= 1) {
       audio.currentTime = t;
       syncUI();
@@ -909,9 +933,14 @@
   });
   seekSlider.addEventListener("change", () => {
     isSeeking = false;
+    lastSliderVal = "";
     const t = parseFloat(seekSlider.value);
     if (audio.readyState < 1) {
-      timeCurrent.textContent = formatTime(t);
+      const timeText = formatTime(t);
+      if (timeText !== lastTimeText) {
+        lastTimeText = timeText;
+        timeCurrent.textContent = timeText;
+      }
       seekTo(t, !audio.paused);
     } else {
       syncUI();
@@ -963,7 +992,6 @@
   toggleTheme.addEventListener("click", () => {
     state.themeIdx = (state.themeIdx + 1) % THEMES.length;
     applyTheme();
-  applyVowelMode();
   });
   btnShortcuts.addEventListener("click", toggleShortcutsDialog);
   btnCloseShortcuts.addEventListener("click", () => shortcutsDialog.close());
