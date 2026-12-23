@@ -196,14 +196,8 @@ def run_suite(benchmark_only: bool = False, screenshot_path: str | None = None):
             cdp.send("Performance.enable")
 
             page.goto(url, wait_until="networkidle")
-            # Wait for transcript to render, then explicitly load audio metadata (preload="none")
+            # Wait for transcript & audio metadata to load
             page.wait_for_selector(".word")
-            page.evaluate(
-                """() => {
-                  const a = document.getElementById('audio-el');
-                  if (a && a.readyState < 1) a.load();
-                }"""
-            )
             page.wait_for_function(
                 "() => { const a = document.getElementById('audio-el'); return a && a.readyState >= 1 && Number.isFinite(a.duration) && a.duration > 0; }",
                 timeout=15000,
