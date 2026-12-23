@@ -40,7 +40,6 @@
         <button type="button" class="chip" id="toggle-autoscroll" aria-pressed="true">Auto-scroll</button>
         <button type="button" class="chip" id="toggle-chunk-mode" aria-pressed="false" title="Stop after each chunk instead of playing continuously">Single chunk</button>
         <button type="button" class="chip" id="toggle-loop" aria-pressed="false" title="Endlessly loop the current chunk (R)">Loop chunk</button>
-        <button type="button" class="chip" id="toggle-loop-range" aria-pressed="false" title="Pick a start and end word to endlessly repeat (A)">Loop words (A–B)</button>
         <button type="button" class="chip" id="toggle-theme" aria-label="Switch color theme">Theme: Auto</button>
         <button type="button" class="chip" id="btn-shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">Shortcuts (?)</button>
       </div>
@@ -52,7 +51,7 @@
   </div>
 
   <main id="transcript-root" tabindex="-1">
-    <p class="hint-banner" id="hint-banner">Tap any Arabic word to jump there, use <strong>Loop</strong> / <strong>Loop quote</strong> on any chunk, or tap <strong>Loop words (A–B)</strong> to endlessly repeat any exact phrase.</p>
+    <p class="hint-banner" id="hint-banner">Tap any Arabic word to jump there, use <strong>Loop</strong> / <strong>Loop quote</strong> on any chunk, or tap <strong>A–B</strong> in the player bar below to endlessly repeat any exact phrase.</p>
     <div id="segments-container" class="segments-list" aria-live="off">
       <div class="loading-state">Loading transcript…</div>
     </div>
@@ -145,7 +144,10 @@
           </button>
         </div>
 
-        <button type="button" class="speed-btn" id="btn-speed" aria-label="Playback speed 1x">1×</button>
+        <div class="dock-right-controls">
+          <button type="button" class="dock-action-btn" id="toggle-loop-range" aria-pressed="false" title="Pick a start and end word to endlessly repeat (A)">A–B</button>
+          <button type="button" class="speed-btn" id="btn-speed" aria-label="Playback speed 1x">1×</button>
+        </div>
       </div>
     </div>
   </footer>
