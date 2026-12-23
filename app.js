@@ -935,7 +935,6 @@
   toggleTheme.addEventListener("click", () => {
     state.themeIdx = (state.themeIdx + 1) % THEMES.length;
     applyTheme();
-  applyVowelMode();
   });
   btnShortcuts.addEventListener("click", toggleShortcutsDialog);
   btnCloseShortcuts.addEventListener("click", () => shortcutsDialog.close());
