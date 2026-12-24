@@ -2,6 +2,7 @@
   const audio = document.getElementById("audio-el");
   const segmentsContainer = document.getElementById("segments-container");
   const stickyControls = document.getElementById("sticky-controls");
+  const playerDock = document.querySelector(".player-dock");
   const chunkNav = document.getElementById("chunk-nav");
   const seekSlider = document.getElementById("seek-slider");
   const timeCurrent = document.getElementById("time-current");
@@ -55,6 +56,8 @@
   let isSeeking = false;
   let lastTimeText = "";
   let lastSliderVal = "";
+  let lastStickyHeight = "";
+  let lastDockHeight = "";
   let lastLoopWrapAt = 0;
   let pendingSeekHandler = null;
   let pendingSeekTarget = null;
@@ -78,6 +81,30 @@
     themeIdx: 0,
     targetChunkEnd: null,
   };
+
+  function syncChromeOffsets() {
+    const rootStyle = document.documentElement.style;
+    if (stickyControls) {
+      const h = Math.ceil(stickyControls.getBoundingClientRect().height);
+      if (Number.isFinite(h) && h > 0) {
+        const val = `${h}px`;
+        if (val !== lastStickyHeight) {
+          lastStickyHeight = val;
+          rootStyle.setProperty("--sticky-height", val);
+        }
+      }
+    }
+    if (playerDock) {
+      const h = Math.ceil(playerDock.getBoundingClientRect().height);
+      if (Number.isFinite(h) && h > 0) {
+        const val = `${h}px`;
+        if (val !== lastDockHeight) {
+          lastDockHeight = val;
+          rootStyle.setProperty("--dock-height", val);
+        }
+      }
+    }
+  }
 
   function formatTime(sec) {
     if (!Number.isFinite(sec) || sec < 0) return "00:00";
@@ -190,7 +217,10 @@
       loopBar.hidden = true;
     }
 
-    document.body.classList.toggle("has-loop-bar", !loopBar.hidden);
+    const hasLoopBar = !loopBar.hidden;
+    document.body.classList.toggle("has-loop-bar", hasLoopBar);
+    document.documentElement.classList.toggle("has-loop-bar", hasLoopBar);
+    syncChromeOffsets();
   }
 
   function clearAllLoops(silent = false) {
@@ -633,7 +663,9 @@
         const rect = w.el.getBoundingClientRect();
         const vh = window.innerHeight;
         const topClear = stickyControls ? stickyControls.getBoundingClientRect().bottom + 14 : 70;
-        if (rect.top < topClear || rect.bottom > vh - 180) {
+        const dockTop = playerDock ? playerDock.getBoundingClientRect().top : 0;
+        const bottomClear = dockTop > 0 ? dockTop - 14 : vh - 180;
+        if (rect.top < topClear || rect.bottom > bottomClear) {
           w.el.scrollIntoView({ behavior: "smooth", block: "center" });
         }
       }
@@ -1090,6 +1122,14 @@
   // Initialize
   applyBodyClasses();
   applyTheme();
+  syncChromeOffsets();
+
+  if (typeof ResizeObserver === "function") {
+    const chromeResizeObserver = new ResizeObserver(syncChromeOffsets);
+    if (stickyControls) chromeResizeObserver.observe(stickyControls);
+    if (playerDock) chromeResizeObserver.observe(playerDock);
+  }
+  window.addEventListener("resize", syncChromeOffsets, { passive: true });
 
   fetch("data/transcript.json")
     .then((res) => {
