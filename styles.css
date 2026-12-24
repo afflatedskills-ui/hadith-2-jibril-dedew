@@ -776,6 +776,7 @@ body:not(.show-en) .translation-en {
 
 .transport-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
@@ -807,8 +808,11 @@ body:not(.show-en) .translation-en {
 
 .transport-buttons {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 0.25rem;
+  max-inline-size: 100%;
 }
 
 .icon-btn {
@@ -856,6 +860,7 @@ body:not(.show-en) .translation-en {
   border-radius: 999px;
   min-block-size: var(--target-size);
   min-inline-size: 3.1rem;
+  max-inline-size: 100%;
   padding-inline: 0.65rem;
   font-family: inherit;
   font-size: 0.82rem;
@@ -866,11 +871,24 @@ body:not(.show-en) .translation-en {
 }
 
 @media (max-width: 460px) {
+  :root {
+    --dock-height: 10.5rem;
+  }
+  .player-dock {
+    padding-inline: max(0.5rem, env(safe-area-inset-left, 0px)) max(0.5rem, env(safe-area-inset-right, 0px));
+  }
   .chunk-meta {
     display: none;
   }
   .transport-row {
-    justify-content: space-between;
+    justify-content: center;
+    row-gap: 0.45rem;
+  }
+}
+
+@media (max-width: 460px) and (pointer: coarse) {
+  :root {
+    --dock-height: 11.25rem;
   }
 }
 
@@ -956,9 +974,12 @@ kbd {
 
 .dock-right-controls {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 0.35rem;
   flex: 0 0 auto;
+  max-inline-size: 100%;
 }
 
 .dock-action-btn {
@@ -969,6 +990,7 @@ kbd {
   border-radius: 999px;
   min-block-size: var(--target-size);
   min-inline-size: 3.1rem;
+  max-inline-size: 100%;
   padding-inline: 0.65rem;
   font-family: inherit;
   font-size: 0.78rem;
